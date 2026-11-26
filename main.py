@@ -4,83 +4,88 @@ from gigachat import GigaChat
 from gigachat.models import Chat, Messages, MessagesRole
 from prompts import SYSTEM_PROMPT
 
-# 1. Чтение настроек из скрытого файла .env
+# 1. Загрузка настроек из .env
 load_dotenv()
 key = os.getenv("GIGACHAT_CREDENTIALS")
 scope = os.getenv("GIGACHAT_SCOPE")
 
-# 2. Ввод данных по трём полям и выбор формата ответа
-symptoms = input("1. Исходные данные (возраст, жалобы, симптомы пациента): ").strip()
-limitations = input("2. Ограничения (аллергии, беременность, хронические болезни — Enter, если нет): ").strip()
-goal = input("3. Желаемый результат (на чём сделать акцент — Enter для полного разбора): ").strip()
-format_choice = input("4. Выберите формат ответа (1 — краткий, 2 — пошаговый): ").strip()
+# 2. Создаём историю до цикла с одним системным сообщением, задаём лимит и счётчик обменов
+max_pairs = 3
+messages = [
+    Messages(role=MessagesRole.SYSTEM, content=SYSTEM_PROMPT),
+]
+exchange_count = 0
+history_file = "chat_history.txt"
 
-# 3. Проверка обязательных полей и выбора формата (до обращения к модели)
-if not symptoms:
-    print("Ошибка: исходные данные пациента обязательны. Запрос не отправлен.")
-elif format_choice not in ("1", "2"):
-    print("Ошибка: неверный выбор формата. Введите 1 или 2. Запрос не отправлен.")
-else:
-    if not limitations:
-        limitations = "не указано"
-    if not goal:
-        goal = "полный клинический разбор"
+# Задание 19: отметка нового запуска в журнале (режим "a" дописывает в конец файла)
+with open(history_file, "a", encoding="utf-8") as f:
+    f.write("\n=== Новый запуск ===\n")
 
-    if format_choice == "1":
-        format_instruction = "Краткий ответ: сжато, тезисно, по 2–3 ключевых пункта в каждом из трёх разделов, без развёрнутых пояснений."
-    else:
-        format_instruction = "Пошаговый ответ: подробный клинический разбор с обоснованием каждого шага диагностики и лечения внутри трёх разделов."
+print("=== Клинический ассистент врача (диалог с историей) ===")
+print("Доступные команды:")
+print("  история  — показать количество сообщений и их роли")
+print("  очистить — сбросить историю текущего разговора")
+print("  выход    — завершить работу программы")
 
-    # 4. Сборка пользовательского промпта по шаблону через f-строку
-    user_prompt = f"""Клинический случай для разбора:
-- Исходные данные пациента: {symptoms}
-- Ограничения и особенности анамнеза: {limitations}
-- Желаемый результат консультации: {goal}
-- Формат результата: {format_instruction}"""
+# 3. Цикл общения внутри with GigaChat
+with GigaChat(
+    credentials=key,
+    scope=scope,
+    model="GigaChat-2",
+    ca_bundle_file="certs/russian_trusted_root_ca.crt",
+    timeout=60,
+) as client:
+    while True:
+        user_text = input("\nВы: ").strip()
+        command = user_text.lower()
 
-    print("\n--- Сформированный промпт для отправки ---")
-    print(user_prompt)
-    print("------------------------------------------\n")
+        if command == "выход":
+            print(f"Диалог завершён. Успешных обменов за запуск: {exchange_count}.")
+            break
 
-    # 5. Сборка запроса с системной инструкцией и выбранными параметрами генерации
-    request = Chat(
-        messages=[
-            Messages(
-                role=MessagesRole.SYSTEM,
-                content=SYSTEM_PROMPT,
-            ),
-            Messages(
-                role=MessagesRole.USER,
-                content=user_prompt,
-            ),
-        ],
-        temperature=0.2,
-        max_tokens=700,
-        repetition_penalty=1.05,
-    )
+        if command == "очистить":
+            messages = [messages[0]]
+            with open(history_file, "a", encoding="utf-8") as f:
+                f.write("История текущего диалога очищена\n\n")
+            print("История очищена. Осталась системная инструкция (длина: 1).")
+            continue
 
-    print("Отправляем запрос...")
+        if command == "история":
+            roles = [m.role for m in messages]
+            print(f"Количество сообщений: {len(messages)} | Роли: {roles}")
+            continue
 
-    with GigaChat(
-        credentials=key,
-        scope=scope,
-        model="GigaChat-2",
-        ca_bundle_file="certs/russian_trusted_root_ca.crt",
-        timeout=60,
-    ) as client:
+        if not user_text:
+            print("Пустое сообщение. Введите вопрос или команду.")
+            continue
+
+        messages.append(Messages(role=MessagesRole.USER, content=user_text))
+
+        request = Chat(
+            messages=messages,
+            temperature=0.2,
+            max_tokens=700,
+            repetition_penalty=1.05,
+        )
+
+        print("Помощник думает...")
         response = client.chat(request)
+        answer = response.choices[0].message.content
 
-    # 6. Извлечение текста ответа и вывод на экран
-    answer = response.choices[0].message.content
+        print(f"\nПомощник:\n{answer}")
+        messages.append(Messages(role=MessagesRole.ASSISTANT, content=answer))
 
-    print("Ответ:")
-    print(answer)
+        # Увеличиваем счётчик успешных обменов
+        exchange_count += 1
 
-    # 7. Сохранение последнего успешного промпта и ответа в файлы (Задание 19)
-    with open("last_prompt.txt", "w", encoding="utf-8") as f:
-        f.write(user_prompt)
+        # Задание 18: записываем завершённый обмен в chat_history.txt
+        with open(history_file, "a", encoding="utf-8") as f:
+            f.write(f"Пользователь: {user_text}\n")
+            f.write(f"Помощник: {answer}\n\n")
 
-    with open("last_answer.txt", "w", encoding="utf-8") as f:
-        f.write(answer)
+        # Задание 17: сокращаем память при превышении лимита (1 system + 3 последние пары = 7)
+        limit = 1 + 2 * max_pairs
+        if len(messages) > limit:
+            messages = [messages[0]] + messages[-(2 * max_pairs):]
 
-    print("\nЗапрос и ответ сохранены в last_prompt.txt и last_answer.txt.")
+        print(f"\n[В памяти сохранено сообщений: {len(messages)}]")
