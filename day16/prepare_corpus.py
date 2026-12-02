@@ -146,3 +146,63 @@ for document in documents:
     output_path.write_text(cleaned_text, encoding="utf-8")
 
     print("Сохранён:", document["source"])
+
+    # Задание 19. Подсчитываем общий объём корпуса
+print("\n=== Статистика корпуса ===")
+
+total_chars = 0
+
+for document in documents:
+    cleaned_text = clean_text(document["text"])
+    total_chars = total_chars + len(cleaned_text)
+
+print("Общий объём корпуса:", total_chars, "символов")
+
+# Задание 20. Находим самый длинный документ
+longest_document = None
+max_chars = 0
+
+for document in documents:
+    chars = len(clean_text(document["text"]))
+
+    if chars > max_chars:
+        max_chars = chars
+        longest_document = document["source"]
+
+print("Самый длинный документ:", longest_document)
+print("Количество символов:", max_chars)
+
+# Задание 21. Находим самый короткий непустой документ
+shortest_document = None
+min_chars = None
+
+for document in documents:
+    chars = len(clean_text(document["text"]))
+
+    if chars == 0:
+        continue
+
+    if min_chars is None or chars < min_chars:
+        min_chars = chars
+        shortest_document = document["source"]
+
+print("Самый короткий непустой документ:", shortest_document)
+print("Количество символов:", min_chars)
+
+# Задание 28. Таблица документов корпуса
+
+print("\n=== Таблица медицинского корпуса ===")
+
+print("-" * 55)
+print(f"{'Название документа':35} {'Символов':>15}")
+print("-" * 55)
+
+for document in documents:
+    source = document["source"]
+    text = clean_text(document["text"])
+    chars = len(text)
+
+    print(f"{source:35} {chars:>15}")
+
+print("-" * 55)
+print("Всего документов:", len(documents))
