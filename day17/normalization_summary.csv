@@ -1,0 +1,7 @@
+﻿source,before,after,removed,reduction_percent
+acute_bronchitis.txt,1323,1323,0,0.0
+acute_cystitis.txt,1400,1400,0,0.0
+acute_tonsillitis.txt,1339,1339,0,0.0
+arterial_hypertension.txt,1695,1695,0,0.0
+bronchial_asthma.txt,1583,1583,0,0.0
+low_back_pain.txt,1614,1614,0,0.0
